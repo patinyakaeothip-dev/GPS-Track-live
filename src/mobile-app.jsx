@@ -970,7 +970,8 @@ function FollowPickerScreen({ eventId, event, onBack, onPick }) {
                 ))}
               </div>
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <PullToRefresh onRefresh={() => window.runnerStore && window.runnerStore.refresh()}
+              style={{ flex: 1, minHeight: 0, padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {filtered.length === 0 && <EmptyState icon={runners.length === 0 ? '🏃' : '🔍'} text={runners.length === 0 ? 'ยังไม่มีใครลงทะเบียนงานนี้' : 'ไม่พบนักวิ่งที่ค้นหา'}/>}
               {filtered.map(r => (
                 <div key={r.bib} onClick={() => onPick(r.bib)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 12, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 12, boxShadow: '0 1px 3px rgba(31,42,28,0.08)', cursor: 'pointer' }}>
@@ -982,7 +983,7 @@ function FollowPickerScreen({ eventId, event, onBack, onPick }) {
                   <span style={{ fontSize: 16, color: C.mute2 }}>›</span>
                 </div>
               ))}
-            </div>
+            </PullToRefresh>
           </>
         )}
     </div>
@@ -1023,7 +1024,8 @@ function FavoritePickerScreen({ eventId, onBack, favBibs, onToggle }) {
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="ชื่อ หรือ BIB" style={{ border: 'none', outline: 'none', fontSize: 13, flex: 1, fontFamily: C.font, background: 'transparent' }}/>
         </div>
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <PullToRefresh onRefresh={() => window.runnerStore && window.runnerStore.refresh()}
+        style={{ flex: 1, minHeight: 0, padding: '0 18px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {filtered.length === 0 && <EmptyState icon={runners.length === 0 ? '🏃' : '🔍'} text={runners.length === 0 ? 'ยังไม่มีใครลงทะเบียนงานนี้' : 'ไม่พบนักวิ่งที่ค้นหา'}/>}
         {filtered.map(r => {
           const fav = favBibs.includes(r.bib);
@@ -1038,7 +1040,7 @@ function FavoritePickerScreen({ eventId, onBack, favBibs, onToggle }) {
             </div>
           );
         })}
-      </div>
+      </PullToRefresh>
     </div>
   );
 }
@@ -2815,16 +2817,9 @@ function RankingTab({ snap, eventId, event }) {
   // Spectators following the demo course (no real eventId yet) still see
   // the simulated ranking as a fallback.
   const [realRunners, setRealRunners] = uS(() => (eventId && window.runnerStore ? window.runnerStore.listRunners(eventId) : null));
-  // Lifted out of the effect below (not just a local const inside it) so
-  // the pull-to-refresh gesture on the list can call the same function —
-  // data here is already kept current by the trt:runners-updated listener,
-  // so this mostly just gives the gesture something real to do rather than
-  // being purely decorative.
-  const refreshRealRunners = uR(() => {});
   uE(() => {
     if (!eventId || !window.runnerStore) { setRealRunners(null); return; }
     const refresh = () => setRealRunners(window.runnerStore.listRunners(eventId));
-    refreshRealRunners.current = refresh;
     refresh();
     window.addEventListener('trt:runners-updated', refresh);
     return () => window.removeEventListener('trt:runners-updated', refresh);
@@ -2970,7 +2965,7 @@ function RankingTab({ snap, eventId, event }) {
     return fmtClockPref(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, prefs);
   }
   return (
-    <PullToRefresh onRefresh={() => refreshRealRunners.current()} style={{ flex: 1, minHeight: 0, padding: '14px 18px 90px' }}>
+    <PullToRefresh onRefresh={() => window.runnerStore && window.runnerStore.refresh()} style={{ flex: 1, minHeight: 0, padding: '14px 18px 90px' }}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
         {distLabels.map(d => (
           <div key={d} onClick={() => setDist(d)} style={{ padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer',
@@ -3152,7 +3147,8 @@ function FriendsTab({ eventId, event, followedBib, favBibs, onAddFavorite, onRem
   }
 
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '14px 18px 90px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <PullToRefresh onRefresh={() => window.runnerStore && window.runnerStore.refresh()}
+      style={{ flex: 1, minHeight: 0, padding: '14px 18px 90px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {followed && (
         <div>
           <div style={{ fontFamily: C.mono, fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: C.muted, marginBottom: 6 }}>กำลังติดตามอยู่</div>
@@ -3218,7 +3214,7 @@ function FriendsTab({ eventId, event, followedBib, favBibs, onAddFavorite, onRem
       {detail && <FriendDetailSheet runner={detail} eventId={eventId} event={event} onClose={() => setDetailBib(null)}
         onFollow={onFollow && detail.bib !== followedBib ? () => { onFollow(detail.bib); setDetailBib(null); } : null}/>}
       {showMultiMap && <FriendsMultiMapSheet runners={multiRunners} eventId={eventId} event={event} onClose={() => setShowMultiMap(false)}/>}
-    </div>
+    </PullToRefresh>
   );
 }
 
