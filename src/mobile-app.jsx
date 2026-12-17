@@ -772,8 +772,81 @@ function SettingsScreen({ onBack }) {
     </div>
   );
 }
+// Tiny on-screen diagnostic — reachable by tapping the build marker below,
+// so a user without a Mac (no Safari Web Inspector) can still screenshot
+// what's actually happening when "the app doesn't show what the website
+// shows" is reported: whether Firebase is connected, what's cached on this
+// device vs. what a fresh Firestore read returns right now, and the exact
+// error (if any) a live read or token refresh hits.
+function DiagnosticSheet({ onClose }) {
+  const [state, setState] = uS({ loading: true });
+  async function runCheck() {
+    setState({ loading: true });
+    const out = { ts: new Date().toLocaleTimeString('th-TH') };
+    const cu = window.fb && window.fb.auth && window.fb.auth.currentUser;
+    out.hasFb = !!window.fb;
+    out.uid = cu ? cu.uid : '(ไม่ได้ล็อกอิน)';
+    out.provider = (cu && cu.providerData[0] && cu.providerData[0].providerId) || '-';
+    try { out.localEvents = JSON.parse(localStorage.getItem('trt.events.v1') || '[]').length; } catch (_) { out.localEvents = '?'; }
+    try { out.localRunners = JSON.parse(localStorage.getItem('trt.runners.v1') || '[]').length; } catch (_) { out.localRunners = '?'; }
+    if (window.fb) {
+      try { out.liveEvents = (await window.fb.listDocs('events')).length; }
+      catch (err) { out.liveEventsError = `${err.code || ''} ${err.message || err}`.trim(); }
+      try { out.liveRunners = (await window.fb.listDocs('runners')).length; }
+      catch (err) { out.liveRunnersError = `${err.code || ''} ${err.message || err}`.trim(); }
+    }
+    setState({ loading: false, out });
+  }
+  uE(() => { runCheck(); }, []);
+  async function forceRefresh() {
+    setState(s => ({ ...s, loading: true }));
+    try {
+      const cu = window.fb && window.fb.auth && window.fb.auth.currentUser;
+      if (cu) await cu.getIdToken(true);
+    } catch (_) {}
+    if (window.eventStore) window.eventStore.refresh();
+    if (window.runnerStore) window.runnerStore.refresh();
+    setTimeout(runCheck, 1200);
+  }
+  const out = state.out || {};
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100, display: 'flex', alignItems: 'flex-end' }} onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxHeight: '82%', overflow: 'auto', borderRadius: '16px 16px 0 0', padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>🔧 เช็คข้อมูลระบบ</div>
+          <div onClick={onClose} style={{ fontSize: 20, cursor: 'pointer', padding: '0 6px' }}>✕</div>
+        </div>
+        {state.loading && <div style={{ fontSize: 13, color: C.muted }}>⏳ กำลังเช็ค...</div>}
+        {!state.loading && (
+          <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.7, wordBreak: 'break-all', fontFamily: C.mono, fontSize: 11.5, background: '#f4f1e8', borderRadius: 10, padding: 12 }}>
+{`เวลา: ${out.ts}
+เชื่อม Firebase: ${out.hasFb ? 'ใช่' : 'ไม่ (โหมด localStorage)'}
+บัญชี: ${out.uid}
+เข้าสู่ระบบด้วย: ${out.provider}
+
+[แคชในเครื่อง]
+งานแข่ง: ${out.localEvents}
+นักวิ่ง: ${out.localRunners}
+
+[ดึงสดจาก Firestore ตอนนี้]
+งานแข่ง: ${out.liveEvents !== undefined ? out.liveEvents : '❌ ' + (out.liveEventsError || '-')}
+นักวิ่ง: ${out.liveRunners !== undefined ? out.liveRunners : '❌ ' + (out.liveRunnersError || '-')}`}
+          </div>
+        )}
+        <div onClick={forceRefresh} style={{ marginTop: 14, padding: '12px 0', textAlign: 'center', background: C.brand, color: '#fff', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
+          🔄 รีเฟรชแบบเจาะลึก (บังคับขอ token ใหม่)
+        </div>
+        <div style={{ marginTop: 10, fontSize: 10.5, color: C.muted, lineHeight: 1.6 }}>
+          ถ่ายภาพหน้าจอนี้ส่งให้แอดมินได้เลย ถ้าตัวเลข "แคชในเครื่อง" กับ "ดึงสดจาก Firestore" ไม่ตรงกัน หรือมี ❌ ขึ้น
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function EventPickerScreen({ user, session, onOpenApp, onFollow, onProfile, onSettings }) {
   const [tab, setTab] = uS('live');
+  const [showDiag, setShowDiag] = uS(false);
   const [q, setQ] = uS('');
   const [toast, setToast] = uS(null);
   const [events, setEvents] = uS(() => getEvents());
@@ -827,12 +900,7 @@ function EventPickerScreen({ user, session, onOpenApp, onFollow, onProfile, onSe
           <Brand/>
           <Kicker>GPS Trail Tracker</Kicker>
           <div style={{ fontSize: 21, fontWeight: 800, marginTop: 4, color: C.text }}>เลือกงานแข่งของคุณ</div>
-          {/* Temporary visible version marker — this screen's fixes kept
-              appearing not to take effect on a tester's device even after
-              force-quitting the app, and there was no way to tell from a
-              screenshot whether that was stale cached code or a real bug.
-              Remove once cache staleness is confirmed resolved. */}
-          <div style={{ fontSize: 9, opacity: 0.4, marginTop: 2 }}>build 2026-08-08-1</div>
+          <div onClick={() => setShowDiag(true)} style={{ fontSize: 9, opacity: 0.4, marginTop: 2, cursor: 'pointer' }}>build 2026-08-08-1 · 🔧 เช็คข้อมูล</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <div onClick={onSettings} style={{ width: 38, height: 38, borderRadius: 999, background: '#fff', border: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, cursor: 'pointer' }}>⚙️</div>
@@ -862,6 +930,7 @@ function EventPickerScreen({ user, session, onOpenApp, onFollow, onProfile, onSe
         ))}
         {filtered.length === 0 && <EmptyState icon="🏔" text="ไม่มีงานในหมวดนี้"/>}
       </PullToRefresh>
+      {showDiag && <DiagnosticSheet onClose={() => setShowDiag(false)}/>}
     </div>
   );
 }

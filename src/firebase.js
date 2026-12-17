@@ -155,8 +155,30 @@ if (!configured) {
     onAuthChange: (cb) => onAuthStateChanged(auth, cb),
     // Collection helpers used by src/event-store.js and friends.
     async listDocs(colName) {
-      const snap = await getDocs(collection(db, colName));
-      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      try {
+        const snap = await getDocs(collection(db, colName));
+        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        // A signed-in session's cached ID token can go stale in a way the
+        // SDK's own background refresh timer doesn't catch — e.g. the
+        // WKWebView getting suspended for a long background stretch pauses
+        // that timer, and it hasn't always been observed to catch back up
+        // correctly once foregrounded. On a device that hit this, every
+        // listDocs call (including pull-to-refresh and a fresh force-quit
+        // relaunch) kept coming back permission-denied for an account that
+        // should be allowed to read, until the app was deleted and
+        // reinstalled — which forces a brand-new sign-in and a fresh token.
+        // Try one forced token refresh + retry first so that doesn't have
+        // to mean a reinstall every time.
+        if (err.code === 'permission-denied' && auth.currentUser) {
+          try {
+            await auth.currentUser.getIdToken(true);
+            const snap = await getDocs(collection(db, colName));
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          } catch (_) {}
+        }
+        throw err;
+      }
     },
     // merge=true writes only the given fields (Firestore-side merge) instead
     // of replacing the whole document — needed by callers that only have a
@@ -172,10 +194,23 @@ if (!configured) {
     async deleteDocById(colName, id) {
       await deleteDoc(doc(db, colName, id));
     },
-    watchCollection(colName, cb) {
-      return onSnapshot(collection(db, colName), snap => {
+    // onError is optional — existing callers that only passed (colName, cb)
+    // keep working unchanged. Same stale-token recovery as listDocs above:
+    // onSnapshot's error callback is terminal (the listener is dead once it
+    // fires), so a permission-denied here forces a fresh token and
+    // re-subscribes instead of leaving the caller's data silently frozen.
+    watchCollection(colName, cb, onError) {
+      let unsub = onSnapshot(collection(db, colName), snap => {
         cb(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      }, err => {
+        console.warn('[firebase] watchCollection error', colName, err);
+        if (err.code === 'permission-denied' && auth.currentUser) {
+          auth.currentUser.getIdToken(true)
+            .then(() => { unsub = window.fb.watchCollection(colName, cb, onError); })
+            .catch(() => { if (onError) onError(err); });
+        } else if (onError) onError(err);
       });
+      return () => unsub();
     },
     // Watches a single doc instead of a whole collection — used for live GPS
     // position (src/native/gps-tracker.js writes one doc per runner, and a
