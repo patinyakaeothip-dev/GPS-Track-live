@@ -788,7 +788,11 @@ function DiagnosticSheet({ onClose }) {
     out.uid = cu ? cu.uid : '(ไม่ได้ล็อกอิน)';
     out.provider = (cu && cu.providerData[0] && cu.providerData[0].providerId) || '-';
     try { out.localEvents = JSON.parse(localStorage.getItem('trt.events.v1') || '[]').length; } catch (_) { out.localEvents = '?'; }
-    try { out.localRunners = JSON.parse(localStorage.getItem('trt.runners.v1') || '[]').length; } catch (_) { out.localRunners = '?'; }
+    try {
+      const raw = localStorage.getItem('trt.runners.v1') || '[]';
+      out.localRunners = JSON.parse(raw).length;
+      out.cacheKB = Math.round(raw.length / 1024);
+    } catch (_) { out.localRunners = '?'; }
     if (window.fb) {
       try { out.liveEvents = (await window.fb.listDocs('events')).length; }
       catch (err) { out.liveEventsError = `${err.code || ''} ${err.message || err}`.trim(); }
@@ -826,7 +830,7 @@ function DiagnosticSheet({ onClose }) {
 
 [แคชในเครื่อง]
 งานแข่ง: ${out.localEvents}
-นักวิ่ง: ${out.localRunners}
+นักวิ่ง: ${out.localRunners} (${out.cacheKB != null ? out.cacheKB + ' KB' : '?'})
 
 [ดึงสดจาก Firestore ตอนนี้]
 งานแข่ง: ${out.liveEvents !== undefined ? out.liveEvents : '❌ ' + (out.liveEventsError || '-')}
