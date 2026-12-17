@@ -249,16 +249,24 @@
     });
   }
 
+  // A transient empty response — a momentary backend/network blip, not an
+  // actual "the roster is now empty" — must never overwrite a local cache
+  // that already has data: observed directly on a real device, where a
+  // manual refresh landed during exactly such a blip and wiped an otherwise
+  // healthy 79-runner cache down to 0. Only skip the write when there's
+  // already-cached data this result would otherwise erase; an empty cache
+  // still accepts an empty result (nothing to lose either way).
+  function safeSaveRunners(filtered) {
+    if (filtered.length || !loadRunners().length) { saveRunners(filtered); notifyUpdated(); }
+  }
   function startFirestoreSync() {
     if (!window.fb) return;
     window.fb.listDocs('runners').then(remote => {
-      const filtered = remote.filter(r => !pendingDeletes.has(r.id));
-      if (filtered.length) { saveRunners(filtered); notifyUpdated(); }
+      safeSaveRunners(remote.filter(r => !pendingDeletes.has(r.id)));
       markReady();
     }).catch(err => { console.warn('[runner-store] Firestore initial load failed', err); markReady(); });
     window.fb.watchCollection('runners', remote => {
-      saveRunners(remote.filter(r => !pendingDeletes.has(r.id)));
-      notifyUpdated();
+      safeSaveRunners(remote.filter(r => !pendingDeletes.has(r.id)));
       markReady();
     });
   }
@@ -271,8 +279,7 @@
   function pullLatest() {
     if (!window.fb) return;
     window.fb.listDocs('runners').then(remote => {
-      saveRunners(remote.filter(r => !pendingDeletes.has(r.id)));
-      notifyUpdated();
+      safeSaveRunners(remote.filter(r => !pendingDeletes.has(r.id)));
     }).catch(err => console.warn('[runner-store] Firestore pull failed', err));
   }
   function notifyUpdated() {

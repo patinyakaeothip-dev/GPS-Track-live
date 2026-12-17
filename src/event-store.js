@@ -182,12 +182,24 @@
     return list.map(e => pendingWrites.has(e.id) ? pendingWrites.get(e.id) : e);
   }
 
+  // A transient empty response — a momentary backend/network blip, not an
+  // actual "every event got deleted" — must never overwrite a local cache
+  // that already has data: observed directly on a real device, where a
+  // manual refresh (the same code path as pullLatest here) landed during
+  // exactly such a blip on the runner roster and wiped an otherwise-healthy
+  // cache down to 0. Only skip the write when there's already-cached data
+  // this result would otherwise erase; an empty cache still accepts an
+  // empty result (nothing to lose either way, and that's what first lets
+  // startFirestoreSync below notice "empty Firestore, seed it" on a
+  // genuinely fresh project).
+  function safeSaveEvents(filtered) {
+    if (filtered.length || !loadEvents().length) { saveEvents(filtered); notifyUpdated(); }
+  }
+
   function pullLatest() {
     if (!window.fb) return;
     window.fb.listDocs('events').then(remote => {
-      const filtered = applyPendingWrites(remote.filter(e => !pendingDeletes.has(e.id)).map(fromFirestoreSafe));
-      saveEvents(filtered);
-      notifyUpdated();
+      safeSaveEvents(applyPendingWrites(remote.filter(e => !pendingDeletes.has(e.id)).map(fromFirestoreSafe)));
     }).catch(err => console.warn('[event-store] Firestore pull failed', err));
   }
 
@@ -204,8 +216,7 @@
     }).catch(err => console.warn('[event-store] Firestore initial load failed', err));
 
     window.fb.watchCollection('events', remote => {
-      saveEvents(applyPendingWrites(remote.filter(e => !pendingDeletes.has(e.id)).map(fromFirestoreSafe)));
-      notifyUpdated();
+      safeSaveEvents(applyPendingWrites(remote.filter(e => !pendingDeletes.has(e.id)).map(fromFirestoreSafe)));
     });
 
     // onSnapshot's underlying websocket doesn't survive every real-world
