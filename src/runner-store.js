@@ -14,7 +14,24 @@
     try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (_) { return []; }
   }
   function saveRunners(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (_) {}
+    try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch (err) {
+      // Each runner's avatarPhoto is a full base64 image embedded directly
+      // on their record. The whole roster is re-serialized and stored as
+      // ONE localStorage string on every save, so once enough runners have
+      // uploaded a photo, the roster can outgrow localStorage's quota well
+      // before it's large in any other sense — and this failed completely
+      // silently before. A device that hit this kept re-fetching the same
+      // (growing) Firestore list on every refresh/force-quit, failing to
+      // save it every time, and so stayed frozen on whatever smaller
+      // roster last fit — while a direct Firestore read (bypassing this
+      // cache entirely) came back with the real, current, larger list.
+      // Bib/checkpoint/progress/SOS data matters far more for safety than
+      // a thumbnail, so retry once with photos stripped rather than lose
+      // the whole roster update over them.
+      console.warn('[runner-store] localStorage write failed, retrying without avatar photos', err);
+      try { localStorage.setItem(KEY, JSON.stringify(list.map(r => (r.avatarPhoto ? { ...r, avatarPhoto: '' } : r)))); return true; }
+      catch (err2) { console.warn('[runner-store] localStorage write failed even without photos', err2); return false; }
+    }
   }
   // Cancelled registrations stay in storage (see cancelRunner below) instead
   // of being deleted, but every normal caller — results, ranking, live
