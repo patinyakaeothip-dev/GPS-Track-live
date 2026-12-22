@@ -1633,6 +1633,44 @@ function PreRaceScreen({ event, dist, onScan, onBack, onPreview, onCancel }) {
   );
 }
 
+// Reminder to actually finish enabling background location — the native
+// plugin already requests "Always" up front (see gps-tracker.js), but iOS
+// only offers "Allow Once"/"Allow While Using App" in that very first
+// dialog. The real upgrade to "Always" only happens if the runner
+// separately visits Settings themselves; iOS's own follow-up prompt for
+// this is timed by on-device heuristics and can easily never appear
+// usefully during a multi-hour race with the phone in a pocket, screen
+// off. A runner stuck on "While Using App" only gets GPS/auto check-in
+// while the app happens to be in the foreground — this is what actually
+// happened on a real race: nearly everyone finished for real, but the app
+// only caught a handful of checkpoints for most of them. Dismissal is
+// remembered per device (same pattern as LS_INSTALL_DISMISSED_KEY) so this
+// doesn't nag on every app open once someone's actually fixed it.
+const LS_ALWAYS_LOCATION_DISMISSED_KEY = 'trt.alwaysLocationDismissed';
+function AlwaysLocationBanner() {
+  const [dismissed, setDismissed] = uS(() => { try { return localStorage.getItem(LS_ALWAYS_LOCATION_DISMISSED_KEY) === '1'; } catch (_) { return false; } });
+  const isNative = !!(window.trtGpsTracker && window.trtGpsTracker.isNative && window.trtGpsTracker.isNative());
+  if (!isNative || dismissed) return null;
+  function dismiss() {
+    setDismissed(true);
+    try { localStorage.setItem(LS_ALWAYS_LOCATION_DISMISSED_KEY, '1'); } catch (_) {}
+  }
+  return (
+    <div style={{ padding: 14, background: '#eef6ea', border: `1px solid ${C.brand}`, borderRadius: 12, fontSize: 12.5, color: C.brandDk, lineHeight: 1.6 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <span style={{ fontSize: 18, flexShrink: 0 }}>📍</span>
+        <div style={{ flex: 1 }}>
+          <b>ตรวจสอบสิทธิ์ตำแหน่ง "ตลอดเวลา"</b><br/>
+          ไปที่ <b>ตั้งค่า → ความเป็นส่วนตัว → บริการหาตำแหน่งที่ตั้ง → Rayong Trail</b> แล้วเลือก <b>"ตลอดเวลา" (Always)</b> — ถ้าเลือกแค่ "ขณะใช้งาน" ระบบจะไม่เช็คอินจุด CP ให้อัตโนมัติ หรือส่งตำแหน่งให้ทีมงานเห็นตอนปิดหน้าจอ
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <button onClick={() => window.trtGpsTracker.openSettings && window.trtGpsTracker.openSettings()} style={{ flex: 1, padding: '9px 0', background: C.brand, color: '#fff', border: 'none', borderRadius: 8, fontFamily: C.mono, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>เปิดการตั้งค่า</button>
+        <button onClick={dismiss} style={{ padding: '9px 14px', background: '#fff', color: C.brandDk, border: `1px solid ${C.brand}`, borderRadius: 8, fontFamily: C.mono, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>เข้าใจแล้ว</button>
+      </div>
+    </div>
+  );
+}
 function ScanSuccessScreen({ cp, km, onDone }) {
   uE(() => { const t = setTimeout(onDone, 1600); return () => clearTimeout(t); }, []);
   const now = new Date();
@@ -2016,6 +2054,7 @@ function TrackTab({ runner, event, onScan, onSos, onDnf, offRoute, onCancelSos }
           ⚠ ตำแหน่งของคุณอยู่นอกเส้นทางมาสักพักแล้ว — ลองเช็คเส้นทางในแท็บ Route หรือกด SOS ถ้าต้องการความช่วยเหลือ
         </div>
       )}
+      {!finished && !runner.dnf && <AlwaysLocationBanner/>}
       {startMs != null && (
         <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: 16, boxShadow: '0 1px 3px rgba(31,42,28,0.08)' }}>
           <Kicker>{finished ? 'เวลารวม' : runner.dnf ? 'เวลาก่อนถอนตัว' : 'เวลาที่วิ่งมาแล้ว'}</Kicker>

@@ -313,6 +313,23 @@ function getModeConfig(mode) {
   return MODE_CONFIG[GPS_MODES.includes(mode) ? mode : currentMode];
 }
 
+// Deep-links straight to this app's iOS Settings page. The plugin requests
+// "Always" up front (see addNativeWatcher/the Always usage string in
+// Info.plist), but iOS only offers "Allow Once"/"Allow While Using App" in
+// that first dialog — the actual upgrade to "Always" only happens if the
+// user separately visits Settings themselves (iOS's own follow-up prompt
+// for this is timed by on-device heuristics, and can easily never appear
+// usefully during a multi-hour trail race with the phone in a pocket,
+// screen off). A runner stuck on "While Using App" only gets GPS/auto
+// check-in while the app happens to be in the foreground — observed on a
+// real race where nearly everyone finished for real but the app only
+// caught a handful of checkpoints for most of them. No-op on the web
+// fallback — there's no equivalent settings page to deep-link to there.
+function openSettings() {
+  if (isNative()) return BackgroundGeolocation.openSettings();
+  return Promise.resolve();
+}
+
 async function stop() {
   if (retryTimerId) { clearInterval(retryTimerId); retryTimerId = null; }
   if (heartbeatTimerId) { clearInterval(heartbeatTimerId); heartbeatTimerId = null; }
@@ -330,4 +347,4 @@ async function stop() {
   currentBib = null;
 }
 
-window.trtGpsTracker = { start, stop, isNative, setMode, getMode, getModeConfig };
+window.trtGpsTracker = { start, stop, isNative, setMode, getMode, getModeConfig, openSettings };
