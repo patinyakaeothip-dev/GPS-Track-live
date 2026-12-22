@@ -714,6 +714,10 @@
   function getModeConfig(mode) {
     return MODE_CONFIG[GPS_MODES.includes(mode) ? mode : currentMode];
   }
+  function openSettings() {
+    if (isNative()) return BackgroundGeolocation.openSettings();
+    return Promise.resolve();
+  }
   async function stop() {
     if (retryTimerId) {
       clearInterval(retryTimerId);
@@ -739,7 +743,7 @@
     currentEventId = null;
     currentBib = null;
   }
-  window.trtGpsTracker = { start, stop, isNative, setMode, getMode, getModeConfig };
+  window.trtGpsTracker = { start, stop, isNative, setMode, getMode, getModeConfig, openSettings };
 })();
 /*! Bundled license information:
 
